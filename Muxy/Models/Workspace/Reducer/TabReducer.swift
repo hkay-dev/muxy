@@ -123,20 +123,20 @@ enum TabReducer {
         FocusReducer.focusArea(area.id, key: key, state: &state)
         let alongsideTabID = area.activeTab.map { $0.parentTabID ?? $0.id }
         let order = normalizedTopLevelOrder(key: key, state: state)
-        let tabID = area.createExtensionTab(
+        let tab = area.createExtensionTab(
             extensionID: request.extensionID,
             tabTypeID: request.tabTypeID,
             title: request.title,
             data: request.data
         )
-        state.topLevelTabOrder[key] = order + [tabID]
+        state.topLevelTabOrder[key] = order + [tab.id]
         TopLevelTabReducer.registerTopLevelTab(
-            tabID,
+            tab.id,
             alongside: alongsideTabID,
             key: key,
             state: &state
         )
-        return tabID
+        return tab.content.extensionState?.id
     }
 
     static func createBrowserTab(

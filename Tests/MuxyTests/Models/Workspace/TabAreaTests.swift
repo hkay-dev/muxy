@@ -37,13 +37,13 @@ struct TabAreaTests {
         #expect(newID == area.tabs[1].id)
     }
 
-    @Test("createExtensionTab returns the ExtensionTabState instance id")
-    func createExtensionTabReturnsInstanceID() {
+    @Test("createExtensionTab returns the tab, keeping its two identities distinct")
+    func createExtensionTabReturnsTab() throws {
         let area = TabArea(projectPath: testPath)
-        let instanceID = area.createExtensionTab(extensionID: "demo", tabTypeID: "panel", title: "Demo", data: nil)
-        let created = area.tabs[1]
-        #expect(created.content.extensionState?.id == instanceID)
-        #expect(created.id != instanceID)
+        let created = area.createExtensionTab(extensionID: "demo", tabTypeID: "panel", title: "Demo", data: nil)
+        #expect(created === area.tabs[1])
+        let instanceID = try #require(created.content.extensionState?.id)
+        #expect(instanceID != created.id)
     }
 
     @Test("createCommandTab returns nil for an empty command")

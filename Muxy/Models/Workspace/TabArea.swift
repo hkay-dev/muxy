@@ -114,7 +114,12 @@ final class TabArea: Identifiable {
     }
 
     @discardableResult
-    func createExtensionTab(extensionID: String, tabTypeID: String, title: String, data: ExtensionJSON?) -> UUID {
+    func createExtensionTab(
+        extensionID: String,
+        tabTypeID: String,
+        title: String,
+        data: ExtensionJSON?
+    ) -> TerminalTab {
         let state = ExtensionTabState(
             extensionID: extensionID,
             tabTypeID: tabTypeID,
@@ -122,8 +127,9 @@ final class TabArea: Identifiable {
             defaultTitle: title,
             data: data
         )
-        insertTab(TerminalTab(extensionState: state))
-        return state.id
+        let tab = TerminalTab(extensionState: state)
+        insertTab(tab)
+        return tab
     }
 
     @discardableResult
