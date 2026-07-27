@@ -180,12 +180,15 @@ struct TabFocusedTabsList: View {
 
     @Environment(AppState.self) private var appState
     @State private var dragState = TabFocusedDragState()
+    @AppStorage(TabNestingPreferences.enabledKey) private var nestingEnabled = true
 
     private struct AreaTab: Identifiable {
         let area: TabArea
         let tab: TerminalTab
         let relatedTabs: [TerminalTab]
         let worktree: Worktree
+        let depth: Int
+        let spawnedCount: Int
         var id: UUID { tab.id }
     }
 
@@ -195,13 +198,36 @@ struct TabFocusedTabsList: View {
 
     private var areaTabs: [AreaTab] {
         let allTabs = appState.workspaceRoots[worktreeKey]?.allTabs() ?? []
-        return appState.topLevelTabs(for: worktreeKey).map { item in
+        let topLevel = appState.topLevelTabs(for: worktreeKey)
+        let visibleIDs = Set(topLevel.map(\.tab.id))
+
+        func resolvedOrigin(_ tab: TerminalTab) -> UUID? {
+            guard nestingEnabled, let origin = tab.originTabID, visibleIDs.contains(origin) else { return nil }
+            return origin
+        }
+
+        var spawnedByOrigin: [UUID: [(area: TabArea, tab: TerminalTab)]] = [:]
+        for item in topLevel {
+            guard let origin = resolvedOrigin(item.tab) else { continue }
+            spawnedByOrigin[origin, default: []].append(item)
+        }
+
+        func makeRow(_ item: (area: TabArea, tab: TerminalTab), depth: Int) -> AreaTab {
             AreaTab(
                 area: item.area,
                 tab: item.tab,
                 relatedTabs: [item.tab] + allTabs.filter { $0.parentTabID == item.tab.id },
-                worktree: worktree
+                worktree: worktree,
+                depth: depth,
+                spawnedCount: spawnedByOrigin[item.tab.id]?.count ?? 0
             )
+        }
+
+        return topLevel.flatMap { item -> [AreaTab] in
+            guard resolvedOrigin(item.tab) == nil else { return [] }
+            let row = makeRow(item, depth: 0)
+            guard item.tab.isSubtreeExpanded else { return [row] }
+            return [row] + (spawnedByOrigin[item.tab.id] ?? []).map { makeRow($0, depth: 1) }
         }
     }
 
@@ -233,7 +259,15 @@ struct TabFocusedTabsList: View {
                 topLevelTabs: areaTabs.map { ($0.area, $0.tab) },
                 active: item.tab.id == activeTabID,
                 worktree: item.worktree,
-                shortcutNumber: numbers[item.tab.id]
+                shortcutNumber: numbers[item.tab.id],
+                depth: item.depth,
+                spawnedCount: item.spawnedCount,
+                onToggleSubtree: item.spawnedCount > 0 ? {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        item.tab.isSubtreeExpanded.toggle()
+                    }
+                    appState.saveWorkspaces()
+                } : nil
             )
             .opacity(dragState.draggedID == item.tab.id ? 0.5 : 1)
             .background {
@@ -259,6 +293,7 @@ struct TabFocusedTabsList: View {
     }
 
     private func handleDragChanged(item: AreaTab, location: CGPoint) {
+        guard item.depth == 0 else { return }
         if dragState.draggedID == nil {
             dragState.draggedID = item.tab.id
             dragState.lastReorderTargetID = nil
@@ -278,15 +313,20 @@ struct TabFocusedTabsList: View {
         guard let draggedID = dragState.draggedID else { return }
         var hoveredTargetID: UUID?
 
+        let flatOrder = appState.topLevelTabs(for: worktreeKey).map(\.tab.id)
+
         for (id, frame) in dragState.frames where id != draggedID {
             guard frame.contains(location) else { continue }
             hoveredTargetID = id
-            guard dragState.lastReorderTargetID != id,
-                  let sourceIndex = areaTabs.firstIndex(where: { $0.tab.id == draggedID }),
-                  let destIndex = areaTabs.firstIndex(where: { $0.tab.id == id })
+            let targetRootID = areaTabs.first { $0.tab.id == id }
+                .flatMap { $0.depth == 0 ? $0.tab.id : $0.tab.originTabID } ?? id
+            guard dragState.lastReorderTargetID != targetRootID,
+                  targetRootID != draggedID,
+                  let sourceIndex = flatOrder.firstIndex(of: draggedID),
+                  let destIndex = flatOrder.firstIndex(of: targetRootID)
             else { return }
 
-            dragState.lastReorderTargetID = id
+            dragState.lastReorderTargetID = targetRootID
             let offset = destIndex > sourceIndex ? destIndex + 1 : destIndex
             withAnimation(.easeInOut(duration: 0.15)) {
                 appState.reorderTopLevelTabs(
@@ -330,6 +370,9 @@ struct TabFocusedTabRow: View {
     let active: Bool
     var worktree: Worktree?
     var shortcutNumber: Int?
+    var depth: Int = 0
+    var spawnedCount: Int = 0
+    var onToggleSubtree: (() -> Void)?
 
     @Environment(AppState.self) private var appState
     @Environment(WorktreeStore.self) private var worktreeStore
@@ -448,8 +491,48 @@ struct TabFocusedTabRow: View {
         return hovered
     }
 
+    private var leadingInset: CGFloat {
+        TabFocusedSidebarMetrics.tabContentLeadingInset
+            - TabFocusedSidebarMetrics.subtreeChevronSlot
+            - UIMetrics.spacing3
+            + CGFloat(depth) * TabFocusedSidebarMetrics.subtreeIndentStep
+    }
+
+    @ViewBuilder
+    private var subtreeChevron: some View {
+        if let onToggleSubtree, spawnedCount > 0 {
+            Button(action: onToggleSubtree) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: UIMetrics.fontXS, weight: .semibold))
+                    .foregroundStyle(active ? MuxyTheme.fg : MuxyTheme.fgMuted)
+                    .rotationEffect(.degrees(tab.isSubtreeExpanded ? 90 : 0))
+                    .animation(.easeInOut(duration: 0.15), value: tab.isSubtreeExpanded)
+                    .frame(
+                        width: TabFocusedSidebarMetrics.subtreeChevronSlot,
+                        height: TabFocusedSidebarMetrics.subtreeChevronSlot
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                tab.isSubtreeExpanded
+                    ? "Collapse tabs opened from \(tab.title)"
+                    : "Expand tabs opened from \(tab.title)"
+            )
+        } else {
+            Color.clear
+                .frame(
+                    width: TabFocusedSidebarMetrics.subtreeChevronSlot,
+                    height: TabFocusedSidebarMetrics.subtreeChevronSlot
+                )
+                .accessibilityHidden(true)
+        }
+    }
+
     var body: some View {
         HStack(spacing: UIMetrics.spacing3) {
+            subtreeChevron
+
             leadingIcon
                 .frame(width: UIMetrics.iconMD, height: UIMetrics.iconMD)
                 .foregroundStyle(active ? MuxyTheme.fg : MuxyTheme.fgMuted)
@@ -479,7 +562,7 @@ struct TabFocusedTabRow: View {
 
             trailingAccessory
         }
-        .padding(.leading, TabFocusedSidebarMetrics.tabContentLeadingInset)
+        .padding(.leading, leadingInset)
         .padding(.trailing, TabFocusedSidebarMetrics.rowHorizontalInset)
         .frame(minHeight: TabFocusedSidebarMetrics.rowHeight)
         .background {
@@ -541,6 +624,15 @@ struct TabFocusedTabRow: View {
 
     @ViewBuilder
     private var contextMenu: some View {
+        if depth > 0 {
+            Button("Move Out of Group") {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    tab.originTabID = nil
+                }
+                appState.saveWorkspaces()
+            }
+            Divider()
+        }
         if isTopLevel {
             Button("New Tab to the Left") {
                 appState.dispatch(

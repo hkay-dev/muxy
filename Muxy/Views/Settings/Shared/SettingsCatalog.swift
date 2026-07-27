@@ -279,6 +279,24 @@ enum SettingsCatalog {
             defaultValue: true
         ),
         SettingsCatalogItem(
+            key: TabNestingPreferences.enabledKey,
+            title: "Nest Spawned Tabs",
+            description: "Indents files, diffs and browser tabs under the task that opened them.",
+            category: .terminal,
+            section: "Tabs",
+            defaultValue: true,
+            aliases: ["nesting", "indent", "hierarchy", "group", "children", "sidebar tree"]
+        ),
+        SettingsCatalogItem(
+            key: TabNestingPreferences.closeBehaviorKey,
+            title: "Closing A Task With Nested Tabs",
+            description: "Keeps the tabs a task opened, or closes them with it.",
+            category: .terminal,
+            section: "Tabs",
+            defaultValue: NestedTabCloseBehavior.defaultValue.rawValue,
+            aliases: ["nesting", "promote", "cascade", "children", "close"]
+        ),
+        SettingsCatalogItem(
             key: QuitConfirmationPreferences.confirmQuitKey,
             title: "Confirm Quit",
             description: "Asks before quitting Muxy.",

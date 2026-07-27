@@ -48,6 +48,8 @@ final class TerminalTab: Identifiable {
 
     let id: UUID
     var parentTabID: UUID?
+    var originTabID: UUID?
+    var isSubtreeExpanded: Bool = true
     var customTitle: String?
     var colorID: String?
     var customIcon: String?
@@ -70,27 +72,32 @@ final class TerminalTab: Identifiable {
         }
     }
 
-    init(pane: TerminalPaneState, parentTabID: UUID? = nil) {
+    init(pane: TerminalPaneState, parentTabID: UUID? = nil, originTabID: UUID? = nil) {
         id = UUID()
         self.parentTabID = parentTabID
+        self.originTabID = originTabID
         content = .terminal(pane)
     }
 
-    init(extensionState: ExtensionTabState, parentTabID: UUID? = nil) {
+    init(extensionState: ExtensionTabState, parentTabID: UUID? = nil, originTabID: UUID? = nil) {
         id = UUID()
         self.parentTabID = parentTabID
+        self.originTabID = originTabID
         content = .extensionWebView(extensionState)
     }
 
-    init(browserState: BrowserTabState, parentTabID: UUID? = nil) {
+    init(browserState: BrowserTabState, parentTabID: UUID? = nil, originTabID: UUID? = nil) {
         id = UUID()
         self.parentTabID = parentTabID
+        self.originTabID = originTabID
         content = .browser(browserState)
     }
 
     init(restoring snapshot: TerminalTabSnapshot) {
         id = snapshot.id
         parentTabID = snapshot.parentTabID
+        originTabID = snapshot.originTabID
+        isSubtreeExpanded = snapshot.isSubtreeExpanded ?? true
         customTitle = snapshot.customTitle
         colorID = snapshot.colorID
         customIcon = snapshot.customIcon
@@ -137,6 +144,8 @@ final class TerminalTab: Identifiable {
             kind: content.kind,
             id: id,
             parentTabID: parentTabID,
+            originTabID: originTabID,
+            isSubtreeExpanded: isSubtreeExpanded,
             customTitle: customTitle,
             colorID: colorID,
             customIcon: customIcon,

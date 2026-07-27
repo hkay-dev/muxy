@@ -12,6 +12,8 @@ enum TabFocusedSidebarMetrics {
     static var tabContentLeadingInset: CGFloat { rowHorizontalInset + folderIconSize + iconTitleGap }
     static var activeRailWidth: CGFloat { UIMetrics.scaled(3) }
     static var controlSlot: CGFloat { UIMetrics.scaled(20) }
+    static var subtreeChevronSlot: CGFloat { UIMetrics.scaled(12) }
+    static var subtreeIndentStep: CGFloat { folderIconSize + iconTitleGap }
 }
 
 enum TabFocusedSidebarPreferences {

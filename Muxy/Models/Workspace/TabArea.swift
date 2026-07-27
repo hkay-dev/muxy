@@ -118,7 +118,8 @@ final class TabArea: Identifiable {
         extensionID: String,
         tabTypeID: String,
         title: String,
-        data: ExtensionJSON?
+        data: ExtensionJSON?,
+        originTabID: UUID? = nil
     ) -> TerminalTab {
         let state = ExtensionTabState(
             extensionID: extensionID,
@@ -127,15 +128,19 @@ final class TabArea: Identifiable {
             defaultTitle: title,
             data: data
         )
-        let tab = TerminalTab(extensionState: state)
+        let tab = TerminalTab(extensionState: state, originTabID: originTabID)
         insertTab(tab)
         return tab
     }
 
     @discardableResult
-    func createBrowserTab(url: URL?, profileID: UUID = BrowserProfile.defaultID) -> UUID {
+    func createBrowserTab(
+        url: URL?,
+        profileID: UUID = BrowserProfile.defaultID,
+        originTabID: UUID? = nil
+    ) -> UUID {
         let state = BrowserTabState(projectPath: projectPath, url: url, profileID: profileID)
-        let tab = TerminalTab(browserState: state)
+        let tab = TerminalTab(browserState: state, originTabID: originTabID)
         insertTab(tab)
         return tab.id
     }

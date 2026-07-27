@@ -109,6 +109,15 @@ extension SplitNode {
         allAreas().flatMap(\.tabs)
     }
 
+    func closureGroup(for tab: TerminalTab, cascadingSpawned: Bool) -> [TerminalTab] {
+        guard tab.parentTabID == nil else { return [tab] }
+        return allTabs().filter {
+            $0.id == tab.id
+                || $0.parentTabID == tab.id
+                || (cascadingSpawned && $0.originTabID == tab.id)
+        }
+    }
+
     func locateTab(id: UUID) -> (area: TabArea, tab: TerminalTab)? {
         for area in allAreas() {
             guard let tab = area.tabs.first(where: { $0.id == id }) else { continue }

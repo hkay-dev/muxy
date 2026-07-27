@@ -5,6 +5,10 @@ struct TerminalSettingsView: View {
     private var autoCopyTerminalSelection = false
     @AppStorage(TabCloseConfirmationPreferences.confirmRunningProcessKey)
     private var confirmRunningProcess = true
+    @AppStorage(TabNestingPreferences.enabledKey)
+    private var nestSpawnedTabs = true
+    @AppStorage(TabNestingPreferences.closeBehaviorKey)
+    private var nestedCloseBehaviorRaw = NestedTabCloseBehavior.defaultValue.rawValue
     @AppStorage(TerminalOfflinePreferences.enabledKey)
     private var freeIdleTerminalsEnabled = TerminalOfflinePreferences.defaultIsEnabled
     @AppStorage(TerminalOfflinePreferences.idleThresholdKey)
@@ -33,11 +37,28 @@ struct TerminalSettingsView: View {
                 )
             }
 
-            SettingsSection("Tabs") {
+            SettingsSection(
+                "Tabs",
+                footer: "Nesting indents files, diffs and browser tabs under the task that opened them."
+            ) {
                 SettingsToggleRow(
                     label: "Confirm before closing a tab with a running process",
                     isOn: $confirmRunningProcess
                 )
+                SettingsToggleRow(
+                    label: "Nest tabs under the task that opened them",
+                    isOn: $nestSpawnedTabs
+                )
+                SettingsRow("When closing that task") {
+                    Picker("", selection: $nestedCloseBehaviorRaw) {
+                        ForEach(NestedTabCloseBehavior.allCases) { behavior in
+                            Text(behavior.title).tag(behavior.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: SettingsMetrics.controlWidth, alignment: .trailing)
+                }
+                .disabled(!nestSpawnedTabs)
             }
 
             SettingsSection(

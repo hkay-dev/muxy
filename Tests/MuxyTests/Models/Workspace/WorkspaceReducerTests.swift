@@ -286,6 +286,93 @@ struct WorkspaceReducerTests {
         #expect(!effects.paneIDsToRemove.isEmpty)
     }
 
+    @Test("closing a task promotes the tabs it spawned instead of closing them")
+    func closeTabPromotesProvenanceChildren() throws {
+        let projectID = UUID()
+        let worktreeID = UUID()
+        var state = makeState(projectID: projectID, worktreeID: worktreeID)
+        let key = WorktreeKey(projectID: projectID, worktreeID: worktreeID)
+        let areaID = try #require(state.focusedAreaID[key])
+        let area = try #require(state.workspaceRoots[key]?.findArea(id: areaID))
+
+        let parent = area.tabs[0]
+        let spawned = area.createExtensionTab(
+            extensionID: "demo",
+            tabTypeID: "viewer",
+            title: "Viewer",
+            data: nil,
+            originTabID: parent.id
+        )
+        state.topLevelTabOrder[key] = [parent.id, spawned.id]
+
+        _ = WorkspaceReducer.reduce(
+            action: .closeTab(projectID: projectID, areaID: areaID, tabID: parent.id),
+            state: &state
+        )
+
+        let remaining = try #require(state.workspaceRoots[key]).allTabs()
+        #expect(!remaining.contains { $0.id == parent.id })
+        let survivor = try #require(remaining.first { $0.id == spawned.id })
+        #expect(survivor.originTabID == nil)
+    }
+
+    @Test("cascading close takes the spawned tabs with the task")
+    func closeTabCascadesToProvenanceChildren() throws {
+        let projectID = UUID()
+        let worktreeID = UUID()
+        var state = makeState(projectID: projectID, worktreeID: worktreeID)
+        state.cascadesSpawnedTabsOnClose = true
+        let key = WorktreeKey(projectID: projectID, worktreeID: worktreeID)
+        let areaID = try #require(state.focusedAreaID[key])
+        let area = try #require(state.workspaceRoots[key]?.findArea(id: areaID))
+
+        let parent = area.tabs[0]
+        let spawned = area.createExtensionTab(
+            extensionID: "demo",
+            tabTypeID: "viewer",
+            title: "Viewer",
+            data: nil,
+            originTabID: parent.id
+        )
+        let unrelated = area.createTab()
+        state.topLevelTabOrder[key] = [parent.id, spawned.id, unrelated]
+
+        _ = WorkspaceReducer.reduce(
+            action: .closeTab(projectID: projectID, areaID: areaID, tabID: parent.id),
+            state: &state
+        )
+
+        let remaining = try #require(state.workspaceRoots[key]).allTabs().map(\.id)
+        #expect(!remaining.contains(parent.id))
+        #expect(!remaining.contains(spawned.id))
+        #expect(remaining.contains(unrelated))
+    }
+
+    @Test("the closure group widens only when cascading")
+    func closureGroupTracksCascadeSetting() throws {
+        let projectID = UUID()
+        let worktreeID = UUID()
+        var state = makeState(projectID: projectID, worktreeID: worktreeID)
+        let key = WorktreeKey(projectID: projectID, worktreeID: worktreeID)
+        let areaID = try #require(state.focusedAreaID[key])
+        let root = try #require(state.workspaceRoots[key])
+        let area = try #require(root.findArea(id: areaID))
+
+        let parent = area.tabs[0]
+        let spawned = area.createExtensionTab(
+            extensionID: "demo",
+            tabTypeID: "viewer",
+            title: "Viewer",
+            data: nil,
+            originTabID: parent.id
+        )
+
+        let promoting = root.closureGroup(for: parent, cascadingSpawned: false).map(\.id)
+        let cascading = root.closureGroup(for: parent, cascadingSpawned: true).map(\.id)
+        #expect(promoting == [parent.id])
+        #expect(Set(cascading) == Set([parent.id, spawned.id]))
+    }
+
     @Test("closing a top-level tab closes its child panes")
     func closeTabLastInMultiArea() {
         let projectID = UUID()

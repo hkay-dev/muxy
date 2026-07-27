@@ -62,6 +62,42 @@ struct WorkspaceSnapshotTests {
         #expect(legacy.parentTabID == nil)
     }
 
+    @Test("TerminalTabSnapshot round-trips provenance and legacy snapshots omit it")
+    func terminalTabOriginRoundTrip() throws {
+        let originID = UUID()
+        let spawned = TerminalTabSnapshot(
+            kind: .browser,
+            originTabID: originID,
+            isSubtreeExpanded: false,
+            customTitle: nil,
+            colorID: nil,
+            isPinned: false,
+            projectPath: "/tmp",
+            paneTitle: "Spawned"
+        )
+        let decoded = try JSONDecoder().decode(
+            TerminalTabSnapshot.self,
+            from: try JSONEncoder().encode(spawned)
+        )
+        let legacyData = try #require(
+            """
+            {
+              "kind":"terminal",
+              "id":"00000000-0000-0000-0000-000000000001",
+              "isPinned":false,
+              "projectPath":"/tmp",
+              "paneTitle":"Legacy"
+            }
+            """.data(using: .utf8)
+        )
+        let legacy = try JSONDecoder().decode(TerminalTabSnapshot.self, from: legacyData)
+
+        #expect(decoded.originTabID == originID)
+        #expect(decoded.isSubtreeExpanded == false)
+        #expect(legacy.originTabID == nil)
+        #expect(legacy.isSubtreeExpanded == nil)
+    }
+
     @Test("TerminalTabSnapshot round-trip preserves currentWorkingDirectory")
     func terminalTabSnapshotPreservesWorkingDirectory() throws {
         let snapshot = TerminalTabSnapshot(
@@ -279,6 +315,50 @@ struct WorkspaceSnapshotTests {
         #expect(results[0].key.worktreeID == worktree.id)
         #expect(results[0].root.allAreas().count == 1)
         #expect(results[0].focusedAreaID == areaID)
+    }
+
+    @Test("restoreAll clears an origin whose target is missing, keeping the tab reachable")
+    func restoreAllClearsDanglingOrigin() throws {
+        let project = Project(name: "Test", path: testPath)
+        let worktree = Worktree(name: "main", path: testPath, isPrimary: true)
+        let areaID = UUID()
+        let keptID = UUID()
+        let survivorID = UUID()
+
+        let snapshot = WorkspaceSnapshot(
+            projectID: project.id,
+            worktreeID: worktree.id,
+            worktreePath: testPath,
+            focusedAreaID: areaID,
+            root: .tabArea(TabAreaSnapshot(
+                id: areaID,
+                projectPath: testPath,
+                tabs: [
+                    TerminalTabSnapshot(
+                        kind: .terminal, id: keptID,
+                        customTitle: nil, colorID: nil, isPinned: false,
+                        projectPath: testPath, paneTitle: "Agent"
+                    ),
+                    TerminalTabSnapshot(
+                        kind: .browser, id: survivorID, originTabID: UUID(),
+                        customTitle: nil, colorID: nil, isPinned: false,
+                        projectPath: testPath, paneTitle: "Orphan"
+                    ),
+                ],
+                activeTabIndex: 0
+            ))
+        )
+
+        let results = WorkspaceRestorer.restoreAll(
+            from: [snapshot],
+            projects: [project],
+            worktrees: [project.id: [worktree]]
+        )
+
+        let restored = try #require(results.first)
+        let survivor = try #require(restored.root.allTabs().first { $0.id == survivorID })
+        #expect(survivor.originTabID == nil)
+        #expect(restored.topLevelTabOrder.contains(survivorID))
     }
 
     @Test("WorkspaceRestorer.restoreAll skips missing projects")

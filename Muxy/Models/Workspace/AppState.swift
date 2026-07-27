@@ -603,11 +603,7 @@ final class AppState {
               let area = root.findArea(id: areaID),
               let tab = area.tabs.first(where: { $0.id == tabID })
         else { return [] }
-        let tabs = if tab.parentTabID == nil {
-            root.allTabs().filter { $0.id == tab.id || $0.parentTabID == tab.id }
-        } else {
-            [tab]
-        }
+        let tabs = root.closureGroup(for: tab, cascadingSpawned: TabNestingPreferences.cascadesOnClose)
         return tabs.compactMap { relatedTab in
             guard let state = relatedTab.content.extensionState else { return nil }
             return LifecycleSurfaceKey(kind: .tab, instanceID: state.id.uuidString)
@@ -728,7 +724,13 @@ final class AppState {
               let tab = root.findArea(id: areaID)?.tabs.first(where: { $0.id == tabID })
         else { return false }
         guard tab.parentTabID == nil else { return false }
-        return root.allTabs().count(where: { $0.parentTabID == nil }) <= 1
+        let doomed = Set(root.closureGroup(
+            for: tab,
+            cascadingSpawned: TabNestingPreferences.cascadesOnClose
+        ).map(\.id))
+        return root.allTabs()
+            .filter { $0.parentTabID == nil }
+            .allSatisfy { doomed.contains($0.id) }
     }
 
     private func needsProcessConfirmation(tabID: UUID, areaID: UUID, key: WorktreeKey) -> Bool {
@@ -737,11 +739,7 @@ final class AppState {
               let area = root.findArea(id: areaID),
               let tab = area.tabs.first(where: { $0.id == tabID })
         else { return false }
-        let tabs = if tab.parentTabID == nil {
-            root.allTabs().filter { $0.id == tab.id || $0.parentTabID == tab.id }
-        } else {
-            [tab]
-        }
+        let tabs = root.closureGroup(for: tab, cascadingSpawned: TabNestingPreferences.cascadesOnClose)
         return tabs.compactMap { $0.content.pane?.id }
             .contains { terminalViews.needsConfirmQuit(for: $0) }
     }
@@ -842,7 +840,8 @@ final class AppState {
             focusHistory: focusHistory,
             topLevelTabOrder: topLevelTabOrder,
             topLevelTabLayouts: topLevelTabLayouts,
-            keepProjectOpenWhenEmpty: ProjectLifecyclePreferences.keepOpenWhenNoTabs
+            keepProjectOpenWhenEmpty: ProjectLifecyclePreferences.keepOpenWhenNoTabs,
+            cascadesSpawnedTabsOnClose: TabNestingPreferences.cascadesOnClose
         )
         let effects = WorkspaceReducer.reduce(action: action, state: &workspace)
         if activeProjectID != workspace.activeProjectID {

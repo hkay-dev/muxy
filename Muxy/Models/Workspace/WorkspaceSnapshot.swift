@@ -161,6 +161,8 @@ struct TerminalTabSnapshot: Codable {
     let kind: TerminalTab.Kind
     let id: UUID
     let parentTabID: UUID?
+    let originTabID: UUID?
+    let isSubtreeExpanded: Bool?
     let customTitle: String?
     let colorID: String?
     let customIcon: String?
@@ -180,6 +182,8 @@ struct TerminalTabSnapshot: Codable {
         kind: TerminalTab.Kind,
         id: UUID = UUID(),
         parentTabID: UUID? = nil,
+        originTabID: UUID? = nil,
+        isSubtreeExpanded: Bool? = nil,
         customTitle: String?,
         colorID: String?,
         customIcon: String? = nil,
@@ -198,6 +202,8 @@ struct TerminalTabSnapshot: Codable {
         self.kind = kind
         self.id = id
         self.parentTabID = parentTabID
+        self.originTabID = originTabID
+        self.isSubtreeExpanded = isSubtreeExpanded
         self.customTitle = customTitle
         self.colorID = colorID
         self.customIcon = customIcon
@@ -218,6 +224,8 @@ struct TerminalTabSnapshot: Codable {
         case kind
         case id
         case parentTabID
+        case originTabID
+        case isSubtreeExpanded
         case customTitle
         case colorID
         case customIcon
@@ -240,6 +248,8 @@ struct TerminalTabSnapshot: Codable {
         kind = rawKind.flatMap(TerminalTab.Kind.init(rawValue:)) ?? .terminal
         id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         parentTabID = try container.decodeIfPresent(UUID.self, forKey: .parentTabID)
+        originTabID = try container.decodeIfPresent(UUID.self, forKey: .originTabID)
+        isSubtreeExpanded = try container.decodeIfPresent(Bool.self, forKey: .isSubtreeExpanded)
         customTitle = try container.decodeIfPresent(String.self, forKey: .customTitle)
         colorID = try container.decodeIfPresent(String.self, forKey: .colorID)
         customIcon = try container.decodeIfPresent(String.self, forKey: .customIcon)
@@ -294,6 +304,15 @@ enum WorkspaceRestorer {
                       !validParentIDs.contains(parentTabID)
                 else { continue }
                 tab.parentTabID = nil
+            }
+            let validOriginIDs = Set(
+                restoredTabs.filter { $0.parentTabID == nil && $0.originTabID == nil }.map(\.id)
+            )
+            for tab in restoredTabs {
+                guard let originTabID = tab.originTabID else { continue }
+                if originTabID == tab.id || !validOriginIDs.contains(originTabID) {
+                    tab.originTabID = nil
+                }
             }
             let rootTabIDs = restoredTabs.filter { $0.parentTabID == nil }.map(\.id)
             let persistedOrder = snapshot.topLevelTabOrder ?? []

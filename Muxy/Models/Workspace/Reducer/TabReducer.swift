@@ -107,6 +107,7 @@ enum TabReducer {
               let root = state.workspaceRoots[key],
               let area = WorkspaceReducerShared.resolveArea(key: key, areaID: areaID, state: state)
         else { return nil }
+        let spawnerOrigin = area.activeTab.map { $0.originTabID ?? $0.parentTabID ?? $0.id }
         if request.singleton {
             for existingArea in root.allAreas() {
                 guard let existing = existingArea.findExtensionTab(
@@ -115,6 +116,9 @@ enum TabReducer {
                 )
                 else { continue }
                 existing.content.extensionState?.data = request.data
+                if let spawnerOrigin, spawnerOrigin != existing.id {
+                    existing.originTabID = spawnerOrigin
+                }
                 FocusReducer.focusArea(existingArea.id, key: key, state: &state)
                 existingArea.selectTab(existing.id)
                 return existing.content.extensionState?.id
@@ -127,7 +131,8 @@ enum TabReducer {
             extensionID: request.extensionID,
             tabTypeID: request.tabTypeID,
             title: request.title,
-            data: request.data
+            data: request.data,
+            originTabID: spawnerOrigin
         )
         state.topLevelTabOrder[key] = order + [tab.id]
         TopLevelTabReducer.registerTopLevelTab(
@@ -162,8 +167,9 @@ enum TabReducer {
         else { return nil }
         FocusReducer.focusArea(area.id, key: key, state: &state)
         let alongsideTabID = area.activeTab.map { $0.parentTabID ?? $0.id }
+        let spawnerOrigin = area.activeTab.map { $0.originTabID ?? $0.parentTabID ?? $0.id }
         let order = normalizedTopLevelOrder(key: key, state: state)
-        let tabID = area.createBrowserTab(url: url, profileID: profileID)
+        let tabID = area.createBrowserTab(url: url, profileID: profileID, originTabID: spawnerOrigin)
         state.topLevelTabOrder[key] = order + [tabID]
         TopLevelTabReducer.registerTopLevelTab(
             tabID,
@@ -293,7 +299,13 @@ enum TabReducer {
         let sourceGroupClosedIndex = sourceGroupOrder.firstIndex(of: tab.id) ?? 0
         let preservesEmptyWorkspace = state.keepProjectOpenWhenEmpty
             && root.allTabs().count(where: { $0.parentTabID == nil }) == 1
-        let ownedIDs = Set(root.allTabs().filter { $0.parentTabID == tab.id }.map(\.id) + [tab.id])
+        let cascades = state.cascadesSpawnedTabsOnClose
+        let ownedIDs = Set(root.closureGroup(for: tab, cascadingSpawned: cascades).map(\.id))
+        if !cascades {
+            for child in root.allTabs() where child.originTabID == tab.id {
+                child.originTabID = nil
+            }
+        }
         let closedTabWasFocused = state.focusedAreaID[key]
             .flatMap(root.findArea(id:))?
             .activeTab

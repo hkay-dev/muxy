@@ -10,6 +10,7 @@ struct WorkspaceState {
     var topLevelTabOrder: [WorktreeKey: [UUID]] = [:]
     var topLevelTabLayouts: [WorktreeKey: TopLevelTabNode] = [:]
     var keepProjectOpenWhenEmpty: Bool = false
+    var cascadesSpawnedTabsOnClose: Bool = false
 }
 
 @MainActor
