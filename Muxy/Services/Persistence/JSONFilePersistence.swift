@@ -36,6 +36,13 @@ enum MuxyFileStorage {
             return FileManager.default.temporaryDirectory
                 .appendingPathComponent("MuxyTests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
         }
+        // Lets a side-by-side build (e.g. a local dev bundle) keep its own state instead
+        // of sharing the installed app's. Set via LSEnvironment in the bundle's Info.plist.
+        if let override = ProcessInfo.processInfo.environment["MUXY_APPLICATION_SUPPORT_DIRECTORY"],
+           !override.isEmpty
+        {
+            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath, isDirectory: true)
+        }
         guard let appSupport = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
